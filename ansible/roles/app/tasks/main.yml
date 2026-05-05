@@ -1,0 +1,55 @@
+---
+- name: Create app directory
+  file:
+    path: /opt/app
+    state: directory
+
+- name: Copy app files to server
+  copy:
+    src: ../../../app/
+    dest: /opt/app/
+
+- name: Build Docker image
+  community.docker.docker_image:
+    name: infra-lab-app
+    build:
+      path: /opt/app
+    source: build
+
+- name: Run app container
+  community.docker.docker_container:
+    name: infra-lab-app
+    image: infra-lab-app
+    state: started
+    restart_policy: always
+    ports:
+      - "3000:3000"
+
+- name: Write NGINX config
+  copy:
+    dest: /etc/nginx/sites-available/app
+    content: |
+      server {
+        listen 80;
+        location / {
+          proxy_pass http://localhost:3000;
+          proxy_set_header Host $host;
+          proxy_set_header X-Real-IP $remote_addr;
+        }
+      }
+
+- name: Enable NGINX site
+  file:
+    src: /etc/nginx/sites-available/app
+    dest: /etc/nginx/sites-enabled/app
+    state: link
+
+- name: Remove default NGINX site
+  file:
+    path: /etc/nginx/sites-enabled/default
+    state: absent
+
+- name: Reload NGINX
+  service:
+    name: nginx
+    state: reloaded
